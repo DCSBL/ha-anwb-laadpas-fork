@@ -74,7 +74,8 @@
       "invalid_auth": "Login succeeded, but the charging sessions could not be read.",
       "no_refresh_token": "The login did not return a refresh token.",
       "reauth_successful": "Logged in again successfully.",
-      "wrong_account": "You logged in with a different account than the one configured."
+      "wrong_account": "You logged in with a different account than the one configured.",
+      "reconfigure_successful": "Logged in again successfully."
     }
   },
   "options": {
@@ -89,7 +90,26 @@
         "data_description": {
           "auto_download_invoices": "Save the invoice and specification of every new invoice as PDF in the media folder (Media > My media > anwb_laadpas)."
         }
+      },
+      "chargers": {
+        "title": "Public chargers",
+        "description": "Pick the area to look for public chargers, usually around your home. The next step lists the nearest charging locations to follow.",
+        "data": {
+          "charger_area": "Area",
+          "availability_interval": "Charger update interval"
+        }
+      },
+      "charger_locations": {
+        "title": "Chargers to follow",
+        "description": "These are the {count} nearest charging locations, with how many charge points are free now. Each location you pick gets a device with its free count and the status of every charge point.",
+        "data": {
+          "charger_locations": "Charging locations"
+        }
       }
+    },
+    "error": {
+      "invalid_auth": "The login for the chargers has expired. Log in again with e-mail and password (Reconfigure).",
+      "cannot_connect": "Could not connect to the ANWB Laadpas service."
     }
   },
   "entity": {
@@ -135,6 +155,28 @@
       },
       "invoices": {
         "name": "Invoices"
+      },
+      "available_charge_points": {
+        "name": "Free charge points"
+      },
+      "charge_point_status": {
+        "name": "Charge point {charge_point}",
+        "state": {
+          "available": "Available",
+          "charging": "Charging",
+          "blocked": "Blocked",
+          "reserved": "Reserved",
+          "out_of_order": "Out of order",
+          "inoperative": "Inoperative",
+          "planned": "Planned",
+          "removed": "Removed",
+          "unknown": "Unknown"
+        }
+      }
+    },
+    "binary_sensor": {
+      "charger_free": {
+        "name": "Charger free"
       }
     }
   },

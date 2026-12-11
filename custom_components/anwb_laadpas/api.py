@@ -22,10 +22,19 @@ from urllib.parse import parse_qs, quote, urlencode, urljoin, urlparse
 import aiohttp
 
 from .const import (
+    APP_API_BASE,
+    APP_CLIENT_ID,
     APP_CONFIG_PATH,
+    APP_REDIRECT_URI,
+    APP_SCOPE,
+    APP_SUBSCRIPTION_KEY,
+    CONNECTOR_TYPES,
     INVOICE_DOWNLOAD_PATH,
     INVOICE_PAGE_SIZE,
     INVOICES_PATH,
+    LOCATION_PATH,
+    NEARBY_LIMIT,
+    NEARBY_PATH,
     OIDC_PROVIDER_NAME,
     PORTAL_URL,
     PROVIDERS_PATH,
@@ -35,7 +44,13 @@ from .const import (
     TEMP_FILE_PATH,
     TENANT_PATH,
 )
-from .models import ChargingSession, Invoice, SessionDetails, SessionPage
+from .models import (
+    ChargeLocation,
+    ChargingSession,
+    Invoice,
+    SessionDetails,
+    SessionPage,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -268,6 +283,8 @@ class AnwbLaadpasClient:
         refresh_token: str,
         on_refresh_token: Callable[[str], None] | None = None,
         access_token: str | None = None,
+        *,
+        headers: dict[str, str] | None = None,
     ) -> None:
         """Initialize the client.
 
@@ -283,6 +300,7 @@ class AnwbLaadpasClient:
             float(jwt_claims(access_token).get("exp", 0)) if access_token else 0.0
         )
         self._lock = asyncio.Lock()
+        self._headers = headers or {}
 
     @property
     def config(self) -> AuthConfig:
@@ -342,7 +360,11 @@ class AnwbLaadpasClient:
         url = f"{self._config.api_base}{path}"
         for attempt in range(2):
             token = await self._async_access_token(force_refresh=attempt > 0)
-            headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+            headers = {
+                **self._headers,
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+            }
             try:
                 async with self._session.request(
                     method,
@@ -706,3 +728,85 @@ class PasswordLogin:
                 return resp.status, resp.headers.get("Location", ""), html
         except (aiohttp.ClientError, TimeoutError) as err:
             raise ApiError(f"Login request failed: {err}") from err
+
+
+def app_auth_config(web: AuthConfig) -> AuthConfig:
+    """Return the settings of the mobile app's client on the same server."""
+    return AuthConfig(
+        api_base=APP_API_BASE,
+        client_id=APP_CLIENT_ID,
+        authorize_url=web.authorize_url,
+        token_url=web.token_url,
+        scope=APP_SCOPE,
+        tenant_id=web.tenant_id,
+        redirect_uri=APP_REDIRECT_URI,
+    )
+
+
+class AnwbAppClient(AnwbLaadpasClient):
+    """Client for the mobile app's API: nearby chargers and their status.
+
+    Read only: it has no calls that start, stop or change anything.
+    """
+
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        config: AuthConfig,
+        refresh_token: str,
+        on_refresh_token: Callable[[str], None] | None = None,
+        access_token: str | None = None,
+    ) -> None:
+        """Initialize the client."""
+        super().__init__(
+            session,
+            config,
+            refresh_token,
+            on_refresh_token,
+            access_token,
+            headers={"Ocp-Apim-Subscription-Key": APP_SUBSCRIPTION_KEY},
+        )
+
+    async def async_get_nearby_locations(
+        self,
+        latitude: float,
+        longitude: float,
+        radius_m: int,
+        limit: int = NEARBY_LIMIT,
+    ) -> list[ChargeLocation]:
+        """Return the closest charging locations, nearest first."""
+        result = await self._async_get(
+            NEARBY_PATH,
+            {
+                "latitude": latitude,
+                "longitude": longitude,
+                "radius": radius_m,
+                "limit": limit,
+                "skip": 0,
+                "connectorTypes": CONNECTOR_TYPES,
+                "evseTypes": "",
+                "locationStatus": "ALL",
+                "transportationMode": "Driving",
+            },
+        )
+        if not isinstance(result, list):
+            raise ApiError("Unexpected nearby locations response")
+        locations: list[ChargeLocation] = []
+        for item in result:
+            try:
+                locations.append(ChargeLocation.from_api(item))
+            except (KeyError, TypeError, ValueError) as err:
+                _LOGGER.warning("Skipping location that could not be parsed: %s", err)
+        return locations
+
+    async def async_get_location(self, location_id: str) -> ChargeLocation:
+        """Return one charging location."""
+        result = await self._async_get(
+            LOCATION_PATH.format(location_id=quote(location_id, safe="")), {}
+        )
+        if not isinstance(result, dict):
+            raise ApiError("Unexpected location response")
+        try:
+            return ChargeLocation.from_api(result)
+        except (KeyError, TypeError, ValueError) as err:
+            raise ApiError(f"Location could not be parsed: {err}") from err

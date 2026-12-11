@@ -18,10 +18,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AnwbLaadpasConfigEntry
+from .availability import AvailabilityCoordinator, ChargeLocationEntity
 from .coordinator import AnwbLaadpasCoordinator, LaadpasData, month_start
 from .entity import AnwbLaadpasEntity
 from .http import links_for_rows
-from .models import ChargingSession
+from .models import EVSE_STATUSES, ChargePoint, ChargingSession
 
 # Coordinator based, the coordinator serializes updates.
 PARALLEL_UPDATES = 0
@@ -268,6 +269,138 @@ async def async_setup_entry(
             async_add_entities(new)
 
     entry.async_on_unload(coordinator.async_add_listener(_check_new_cards))
+
+    if (availability := coordinator.availability) is not None:
+        _async_setup_charger_sensors(entry, availability, async_add_entities)
+
+
+@callback
+def _async_setup_charger_sensors(
+    entry: AnwbLaadpasConfigEntry,
+    availability: AvailabilityCoordinator,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Add a free-count sensor per location and a status sensor per charger."""
+    main = entry.runtime_data
+    async_add_entities(
+        AvailableChargePointsSensor(availability, main, location_id)
+        for location_id in availability.followed
+    )
+    known: set[tuple[str, str]] = set()
+
+    @callback
+    def _add_charge_points() -> None:
+        new: list[ChargePointStatusSensor] = []
+        for location_id, location in (availability.data or {}).items():
+            for charge_point in location.charge_points:
+                key = (location_id, charge_point.uid)
+                if key not in known:
+                    known.add(key)
+                    new.append(
+                        ChargePointStatusSensor(
+                            availability, main, location_id, charge_point
+                        )
+                    )
+        if new:
+            async_add_entities(new)
+
+    _add_charge_points()
+    entry.async_on_unload(availability.async_add_listener(_add_charge_points))
+
+
+class AvailableChargePointsSensor(ChargeLocationEntity, SensorEntity):
+    """Number of free charge points at a location."""
+
+    _attr_translation_key = "available_charge_points"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(
+        self,
+        coordinator: AvailabilityCoordinator,
+        main: AnwbLaadpasCoordinator,
+        location_id: str,
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, main, location_id, "available_charge_points")
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the number of free charge points."""
+        return self.location.available_count if self.location else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return where the location is and how many charge points it has."""
+        if (location := self.location) is None:
+            return None
+        return {
+            "charge_points": len(location.charge_points),
+            "address": location.address,
+            "postal_code": location.postal_code,
+            "city": location.city,
+            "operator": location.operator,
+            "distance_m": location.distance_m,
+            "location_id": location.id,
+        }
+
+
+class ChargePointStatusSensor(ChargeLocationEntity, SensorEntity):
+    """Status of one charge point, such as available or charging."""
+
+    _attr_translation_key = "charge_point_status"
+    _attr_device_class = SensorDeviceClass.ENUM
+
+    def __init__(
+        self,
+        coordinator: AvailabilityCoordinator,
+        main: AnwbLaadpasCoordinator,
+        location_id: str,
+        charge_point: ChargePoint,
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(
+            coordinator, main, location_id, f"charge_point_{charge_point.uid}"
+        )
+        self.charge_point_uid = charge_point.uid
+        self._attr_options = list(EVSE_STATUSES)
+        self._attr_translation_placeholders = {
+            "charge_point": charge_point.evse_id or charge_point.uid
+        }
+
+    @property
+    def _charge_point(self) -> ChargePoint | None:
+        if (location := self.location) is None:
+            return None
+        return next(
+            (cp for cp in location.charge_points if cp.uid == self.charge_point_uid),
+            None,
+        )
+
+    @property
+    def available(self) -> bool:
+        """Return True while the charge point is listed."""
+        return super().available and self._charge_point is not None
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the status."""
+        return cp.status if (cp := self._charge_point) else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the charge point's details."""
+        if (cp := self._charge_point) is None:
+            return None
+        return {
+            "evse_id": cp.evse_id,
+            "status_updated": cp.status_updated.isoformat()
+            if cp.status_updated
+            else None,
+            "max_power_kw": cp.max_power_kw,
+            "connector_types": list(cp.connector_types),
+            "power_type": cp.power_type,
+            "api_status": cp.raw_status,
+        }
 
 
 class LaadpasSensor(AnwbLaadpasEntity, SensorEntity):

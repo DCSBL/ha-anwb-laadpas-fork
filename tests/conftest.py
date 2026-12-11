@@ -33,6 +33,7 @@ IDP = "https://account.example.test"
 CLIENT_ID = "00000000-0000-4000-8000-0000000000c1"
 TENANT_ID = "00000000-0000-4000-8000-0000000000e1"
 USER_ID = "00000000-0000-4000-8000-0000000000a1"
+APP_CLIENT_ID = "00000000-0000-4000-8000-0000000000c2"
 
 AUTH_CONFIG = {
     "api_base": API,
@@ -48,6 +49,18 @@ AUTH_CONFIG = {
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Enable loading custom integrations in all tests."""
+
+
+@pytest.fixture(autouse=True)
+def app_client_id() -> Generator[None]:
+    """Use a fictional client id for the mobile app."""
+    with (
+        patch("custom_components.anwb_laadpas.api.APP_CLIENT_ID", APP_CLIENT_ID),
+        patch(
+            "custom_components.anwb_laadpas.config_flow.APP_CLIENT_ID", APP_CLIENT_ID
+        ),
+    ):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -118,6 +131,8 @@ class FakeDeftpower:
         self.invoices_status = 200
         self.downloads: list[dict[str, str]] = []
         self.file_content = FAKE_PDF
+        self.app_refresh_counter = 0
+        self.app_valid_refresh_token = "app-refresh-0"
 
         mocker.get(
             f"{PORTAL}/assets/appconfig.production.json", side_effect=self._app_config
@@ -268,6 +283,8 @@ class FakeDeftpower:
             return AiohttpClientMockResponse(
                 method, url, status=400, json={"error": self.token_error}
             )
+        if form.get("client_id") == APP_CLIENT_ID:
+            return self._app_token(method, url, form)
         if form.get("client_id") != self.client_id:
             return AiohttpClientMockResponse(
                 method, url, status=400, json={"error": "invalid_client"}
@@ -281,6 +298,31 @@ class FakeDeftpower:
         if grant == "authorization_code" and form.get("code") in self.issued_codes:
             del self.issued_codes[form["code"]]
             return AiohttpClientMockResponse(method, url, json=self._issue())
+        return AiohttpClientMockResponse(
+            method, url, status=400, json={"error": "invalid_grant"}
+        )
+
+    def _app_token(self, method: str, url: Any, form: dict[str, Any]) -> Any:
+        grant = form.get("grant_type")
+        if (
+            grant == "refresh_token"
+            and form.get("refresh_token") == self.app_valid_refresh_token
+        ) or (grant == "authorization_code" and form.get("code") in self.issued_codes):
+            self.issued_codes.pop(form.get("code", ""), None)
+            self.app_refresh_counter += 1
+            self.app_valid_refresh_token = f"app-refresh-{self.app_refresh_counter}"
+            return AiohttpClientMockResponse(
+                method,
+                url,
+                json={
+                    "access_token": make_jwt(
+                        {"sub": USER_ID, "exp": time.time() + 604800}
+                    ),
+                    "expires_in": 604800,
+                    "refresh_token": self.app_valid_refresh_token,
+                    "token_type": "Bearer",
+                },
+            )
         return AiohttpClientMockResponse(
             method, url, status=400, json={"error": "invalid_grant"}
         )

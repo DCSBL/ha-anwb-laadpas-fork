@@ -7,7 +7,13 @@ import logging
 from typing import Any
 
 import aiohttp
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import (
@@ -16,9 +22,14 @@ from homeassistant.helpers.aiohttp_client import (
 )
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    LocationSelector,
+    LocationSelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -36,22 +47,34 @@ from .api import (
     InvalidTwoFactorCode,
     PasswordLogin,
     PkceLogin,
+    app_auth_config,
     async_discover_auth_config,
     async_exchange_code,
     build_authorize_url,
     parse_redirect_url,
 )
 from .const import (
+    APP_CLIENT_ID,
+    CONF_APP_REFRESH_TOKEN,
     CONF_AUTH_CONFIG,
     CONF_AUTO_DOWNLOAD,
+    CONF_AVAILABILITY_INTERVAL,
     CONF_CARD_NAMES,
+    CONF_CHARGER_AREA,
+    CONF_CHARGER_LOCATIONS,
     CONF_REFRESH_TOKEN,
     CONF_SCAN_INTERVAL,
+    DEFAULT_AVAILABILITY_INTERVAL_MIN,
+    DEFAULT_CHARGER_RADIUS_KM,
     DEFAULT_SCAN_INTERVAL_MIN,
     DOMAIN,
+    MAX_AVAILABILITY_INTERVAL_MIN,
     MAX_SCAN_INTERVAL_MIN,
+    MIN_AVAILABILITY_INTERVAL_MIN,
     MIN_SCAN_INTERVAL_MIN,
+    NEARBY_LIMIT,
 )
+from .models import ChargeLocation
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -212,7 +235,28 @@ class AnwbLaadpasConfigFlow(ConfigFlow, domain=DOMAIN):
             tokens["refresh_token"],
             access_token=tokens["access_token"],
         )
-        return await self._async_finish(client)
+        return await self._async_finish(
+            client, app_refresh_token=await self._async_app_login()
+        )
+
+    async def _async_app_login(self) -> str | None:
+        """Log in to the mobile app's client too, for charger availability.
+
+        Uses the session of the password login, so nothing is asked again.
+        Returns its refresh token, or None when that did not work.
+        """
+        assert self._auth_config is not None
+        assert self._password_login is not None
+        if not APP_CLIENT_ID:
+            return None
+        try:
+            tokens = await self._password_login.async_login_other_client(
+                app_auth_config(self._auth_config)
+            )
+        except (ApiError, AuthError, InvalidRedirectUrl) as err:
+            _LOGGER.warning("Charger availability is not available: %s", err)
+            return None
+        return tokens.get("refresh_token")
 
     @callback
     def async_remove(self) -> None:
@@ -309,7 +353,9 @@ class AnwbLaadpasConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def _async_finish(self, client: AnwbLaadpasClient) -> ConfigFlowResult:
+    async def _async_finish(
+        self, client: AnwbLaadpasClient, app_refresh_token: str | None = None
+    ) -> ConfigFlowResult:
         """Validate access to the sessions and create or update the entry."""
         try:
             user_id = await client.async_get_user_id()
@@ -324,11 +370,16 @@ class AnwbLaadpasConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_REFRESH_TOKEN: client.refresh_token,
             CONF_AUTH_CONFIG: client.config.as_dict(),
         }
-        if self.source == "reauth":
+        if app_refresh_token:
+            data[CONF_APP_REFRESH_TOKEN] = app_refresh_token
+        if self.source in (SOURCE_REAUTH, SOURCE_RECONFIGURE):
             self._abort_if_unique_id_mismatch(reason="wrong_account")
-            return self.async_update_reload_and_abort(
-                self._get_reauth_entry(), data_updates=data
+            entry = (
+                self._get_reauth_entry()
+                if self.source == SOURCE_REAUTH
+                else self._get_reconfigure_entry()
             )
+            return self.async_update_reload_and_abort(entry, data_updates=data)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(title=TITLE, data=data)
 
@@ -346,9 +397,20 @@ class AnwbLaadpasConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_show_form(step_id="reauth_confirm")
         return await self.async_step_user()
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Log in again, for example to enable charger availability."""
+        return await self.async_step_user()
+
 
 class AnwbLaadpasOptionsFlow(OptionsFlow):
-    """Polling interval and names for the charging cards."""
+    """Polling interval, names for the charging cards and chargers to follow."""
+
+    def __init__(self) -> None:
+        """Initialize the options flow."""
+        self._options: dict[str, Any] = {}
+        self._nearby: list[ChargeLocation] = []
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -371,13 +433,15 @@ class AnwbLaadpasOptionsFlow(OptionsFlow):
                 for field, value in user_input.items()
                 if field in field_to_card and value and value.strip()
             }
-            return self.async_create_entry(
-                data={
-                    CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
-                    CONF_AUTO_DOWNLOAD: bool(user_input.get(CONF_AUTO_DOWNLOAD, False)),
-                    CONF_CARD_NAMES: card_names,
-                }
-            )
+            self._options = {
+                **entry.options,
+                CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                CONF_AUTO_DOWNLOAD: bool(user_input.get(CONF_AUTO_DOWNLOAD, False)),
+                CONF_CARD_NAMES: card_names,
+            }
+            if coordinator is not None and coordinator.availability is not None:
+                return await self.async_step_chargers()
+            return self.async_create_entry(data=self._options)
 
         schema: dict[Any, Any] = {
             vol.Required(
@@ -413,3 +477,123 @@ class AnwbLaadpasOptionsFlow(OptionsFlow):
             data_schema=vol.Schema(schema),
             description_placeholders={"card_count": str(len(field_to_card))},
         )
+
+    async def async_step_chargers(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the area to look for public chargers."""
+        entry: AnwbLaadpasConfigEntry = self.config_entry
+        availability = entry.runtime_data.availability
+        assert availability is not None
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            area = user_input[CONF_CHARGER_AREA]
+            try:
+                self._nearby = await availability.client.async_get_nearby_locations(
+                    area["latitude"],
+                    area["longitude"],
+                    int(area["radius"]),
+                    NEARBY_LIMIT,
+                )
+            except AuthError:
+                errors["base"] = "invalid_auth"
+            except ApiError:
+                errors["base"] = "cannot_connect"
+            else:
+                self._options[CONF_CHARGER_AREA] = {
+                    "latitude": area["latitude"],
+                    "longitude": area["longitude"],
+                    "radius": int(area["radius"]),
+                }
+                self._options[CONF_AVAILABILITY_INTERVAL] = int(
+                    user_input[CONF_AVAILABILITY_INTERVAL]
+                )
+                return await self.async_step_charger_locations()
+
+        area = entry.options.get(CONF_CHARGER_AREA) or {
+            "latitude": self.hass.config.latitude,
+            "longitude": self.hass.config.longitude,
+            "radius": DEFAULT_CHARGER_RADIUS_KM * 1000,
+        }
+        return self.async_show_form(
+            step_id="chargers",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CHARGER_AREA, default=area): LocationSelector(
+                        LocationSelectorConfig(radius=True, icon="mdi:ev-station")
+                    ),
+                    vol.Required(
+                        CONF_AVAILABILITY_INTERVAL,
+                        default=entry.options.get(
+                            CONF_AVAILABILITY_INTERVAL,
+                            DEFAULT_AVAILABILITY_INTERVAL_MIN,
+                        ),
+                    ): NumberSelector(
+                        NumberSelectorConfig(
+                            min=MIN_AVAILABILITY_INTERVAL_MIN,
+                            max=MAX_AVAILABILITY_INTERVAL_MIN,
+                            step=1,
+                            unit_of_measurement="min",
+                            mode=NumberSelectorMode.BOX,
+                        )
+                    ),
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_charger_locations(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pick the charging locations to follow from the nearest ones."""
+        entry: AnwbLaadpasConfigEntry = self.config_entry
+        if user_input is not None:
+            self._options[CONF_CHARGER_LOCATIONS] = list(
+                user_input.get(CONF_CHARGER_LOCATIONS) or []
+            )
+            return self.async_create_entry(data=self._options)
+
+        options = [
+            SelectOptionDict(value=location.id, label=_location_label(location))
+            for location in self._nearby
+        ]
+        current = list(entry.options.get(CONF_CHARGER_LOCATIONS) or [])
+        # Keep followed locations that are outside the new area selectable.
+        known = {option["value"] for option in options}
+        availability = entry.runtime_data.availability
+        for location_id in current:
+            if location_id not in known:
+                location = (
+                    (availability.data or {}).get(location_id) if availability else None
+                )
+                options.append(
+                    SelectOptionDict(
+                        value=location_id,
+                        label=_location_label(location) if location else location_id,
+                    )
+                )
+        return self.async_show_form(
+            step_id="charger_locations",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        CONF_CHARGER_LOCATIONS, default=current
+                    ): SelectSelector(
+                        SelectSelectorConfig(options=options, multiple=True)
+                    ),
+                }
+            ),
+            description_placeholders={"count": str(len(self._nearby))},
+        )
+
+
+def _location_label(location: ChargeLocation) -> str:
+    """Return e.g. 'Main Street 1, Town · 120 m · 1 of 2 free'."""
+    parts = [", ".join(p for p in (location.address, location.city) if p)]
+    if location.operator:
+        parts.append(location.operator)
+    if location.distance_m is not None:
+        parts.append(f"{round(location.distance_m)} m")
+    parts.append(f"{location.available_count}/{len(location.charge_points)} free")
+    return " · ".join(p for p in parts if p)

@@ -275,3 +275,111 @@ class Invoice:
             "period": self.period,
             "session_count": self.session_count,
         }
+
+
+# OCPI EVSE statuses, lower case, as the status sensor reports them.
+EVSE_STATUSES: tuple[str, ...] = (
+    "available",
+    "charging",
+    "blocked",
+    "reserved",
+    "out_of_order",
+    "inoperative",
+    "planned",
+    "removed",
+    "unknown",
+)
+
+
+def evse_status(value: Any) -> str:
+    """Map an API status such as OUTOFORDER to one of EVSE_STATUSES."""
+    status = str(value or "").lower()
+    if status == "outoforder":
+        status = "out_of_order"
+    return status if status in EVSE_STATUSES else "unknown"
+
+
+@dataclass(frozen=True, slots=True)
+class ChargePoint:
+    """One charge point (OCPI EVSE) at a charging location."""
+
+    uid: str
+    evse_id: str | None
+    status: str
+    raw_status: str | None
+    status_updated: datetime | None
+    max_power_kw: float | None
+    connector_types: tuple[str, ...]
+    power_type: str | None
+
+    @property
+    def available(self) -> bool:
+        """Return True when the charge point is free."""
+        return self.status == "available"
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> ChargePoint:
+        """Build from an item of a location's 'evses' list."""
+        connectors = data.get("connectors") or []
+        powers = [p for c in connectors if (p := _float(c.get("max_electric_power")))]
+        return cls(
+            uid=str(data.get("id") or data["evseId"]),
+            evse_id=data.get("visualEvseId") or data.get("evseId"),
+            status=evse_status(data.get("evseStatus")),
+            raw_status=data.get("evseStatus"),
+            status_updated=_parse_dt(data.get("statusLastUpdated")),
+            max_power_kw=max(powers) if powers else None,
+            connector_types=tuple(
+                sorted(
+                    {
+                        str(c["evseCommonConnectorType"])
+                        for c in connectors
+                        if c.get("evseCommonConnectorType")
+                    }
+                )
+            ),
+            power_type=next(
+                (c["evsePowerType"] for c in connectors if c.get("evsePowerType")),
+                None,
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ChargeLocation:
+    """A public charging location with the live status of its charge points."""
+
+    id: str
+    name: str | None
+    address: str | None
+    postal_code: str | None
+    city: str | None
+    operator: str | None
+    distance_m: float | None
+    charge_points: tuple[ChargePoint, ...]
+
+    @property
+    def available_count(self) -> int:
+        """Return the number of free charge points."""
+        return sum(1 for cp in self.charge_points if cp.available)
+
+    @property
+    def label(self) -> str:
+        """Return a short name: the street address, or the location name."""
+        return self.address or self.name or self.id
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> ChargeLocation:
+        """Build from a nearbylocations item or a location detail."""
+        return cls(
+            id=str(data["id"]),
+            name=data.get("locationName"),
+            address=data.get("address"),
+            postal_code=data.get("postalCode"),
+            city=data.get("city"),
+            operator=data.get("displayName") or data.get("operatorName"),
+            distance_m=_float(data.get("travelDistance")),
+            charge_points=tuple(
+                ChargePoint.from_api(evse) for evse in data.get("evses") or []
+            ),
+        )

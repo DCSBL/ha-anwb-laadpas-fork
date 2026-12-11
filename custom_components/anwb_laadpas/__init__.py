@@ -14,8 +14,17 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
-from .api import AnwbLaadpasClient, ApiError, AuthConfig, async_discover_auth_config
+from .api import (
+    AnwbAppClient,
+    AnwbLaadpasClient,
+    ApiError,
+    AuthConfig,
+    app_auth_config,
+    async_discover_auth_config,
+)
+from .availability import AvailabilityCoordinator, availability_options
 from .const import (
+    CONF_APP_REFRESH_TOKEN,
     CONF_AUTH_CONFIG,
     CONF_REFRESH_TOKEN,
     CONF_SCAN_INTERVAL,
@@ -35,7 +44,7 @@ from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -85,6 +94,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: AnwbLaadpasConfigEntry) 
     entry.runtime_data = coordinator
     coordinator.account_device_id = async_register_account_device(hass, entry)
 
+    if app_refresh_token := entry.data.get(CONF_APP_REFRESH_TOKEN):
+
+        def _store_app_refresh_token(token: str) -> None:
+            hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_APP_REFRESH_TOKEN: token}
+            )
+
+        coordinator.availability = AvailabilityCoordinator(
+            hass,
+            entry,
+            AnwbAppClient(
+                session,
+                app_auth_config(auth_config),
+                app_refresh_token,
+                _store_app_refresh_token,
+            ),
+        )
+        # Charger status is extra: a failure here must not block the sessions.
+        await coordinator.availability.async_refresh()
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     return True
@@ -98,6 +127,13 @@ async def _async_entry_updated(
     This also runs when only the refresh token changed, so it must stay cheap.
     """
     coordinator = entry.runtime_data
+    if (availability := coordinator.availability) is not None:
+        if availability_options(entry) != availability.applied_options:
+            # Other locations to follow: the entities change, so reload.
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+            return
+        availability.update_interval = AvailabilityCoordinator.interval(entry)
+
     interval = timedelta(
         minutes=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_MIN)
     )

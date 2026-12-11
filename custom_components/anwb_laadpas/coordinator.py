@@ -35,6 +35,7 @@ from .models import EMPTY_DETAILS, ChargingSession, Invoice
 
 if TYPE_CHECKING:
     from . import AnwbLaadpasConfigEntry
+    from .availability import AvailabilityCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -137,6 +138,8 @@ class AnwbLaadpasCoordinator(DataUpdateCoordinator[LaadpasData]):
         self._backfill_task: asyncio.Task[None] | None = None
         # Registry id of the account device, set during setup (see entity.py).
         self.account_device_id: str | None = None
+        # Charger availability, set during setup when the app login exists.
+        self.availability: AvailabilityCoordinator | None = None
         # Options the entities were last written with (see the update listener).
         self.applied_options: dict[str, Any] = dict(entry.options)
         # True once the full history has been loaded; events fire after that.

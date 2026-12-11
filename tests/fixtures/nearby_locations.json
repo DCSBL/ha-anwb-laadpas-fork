@@ -1,0 +1,223 @@
+[
+  {
+    "id": "loc-1",
+    "locationId": "1",
+    "locationName": "Teststraat 1",
+    "displayName": "Operator A",
+    "address": "Teststraat 1",
+    "postalCode": "1234AB",
+    "city": "Voorbeeldstad",
+    "coordinates": "52.0,4.0",
+    "operatorName": "Operator A",
+    "subOperatorName": "Operator A",
+    "locationOpenTwentyFourSeven": true,
+    "ac_status": "AVAILABLE",
+    "dc_status": "NOT_AVAILABLE",
+    "hpc_status": "NOT_AVAILABLE",
+    "evses": [
+      {
+        "id": "evse-1a",
+        "evseId": "NLTST1",
+        "visualEvseId": "NL*TST*E1",
+        "evseUid": "1",
+        "evseStatus": "CHARGING",
+        "isChargingProfileCapable": false,
+        "isChargeControlCommandsCapable": false,
+        "connectors": [
+          {
+            "evseConnectorId": "c-evse-1a",
+            "externalConnectorId": "1",
+            "evseConnectorType": "IEC_62196_T2",
+            "evseCommonConnectorType": "TYPE2",
+            "evsePowerType": "AC_3_PHASE",
+            "max_voltage": 230,
+            "max_amperage": 16,
+            "max_electric_power": 11,
+            "hasSubscription": false,
+            "tariffIds": [
+              "1"
+            ]
+          }
+        ],
+        "physicalReference": "TEST-1",
+        "hasSubscription": false,
+        "statusLastUpdated": "2026-12-11T14:25:31Z"
+      },
+      {
+        "id": "evse-1b",
+        "evseId": "NLTST2",
+        "visualEvseId": "NL*TST*E2",
+        "evseUid": "2",
+        "evseStatus": "AVAILABLE",
+        "isChargingProfileCapable": false,
+        "isChargeControlCommandsCapable": false,
+        "connectors": [
+          {
+            "evseConnectorId": "c-evse-1b",
+            "externalConnectorId": "1",
+            "evseConnectorType": "IEC_62196_T2",
+            "evseCommonConnectorType": "TYPE2",
+            "evsePowerType": "AC_3_PHASE",
+            "max_voltage": 230,
+            "max_amperage": 16,
+            "max_electric_power": 11,
+            "hasSubscription": false,
+            "tariffIds": [
+              "1"
+            ]
+          }
+        ],
+        "physicalReference": "TEST-1",
+        "hasSubscription": false,
+        "statusLastUpdated": "2026-12-11T14:25:31Z"
+      }
+    ],
+    "countryCode": "NL",
+    "partyId": "TST",
+    "hasRemoteSessionEnabled": true,
+    "isSmartChargingCapable": false,
+    "hasSubscription": false,
+    "travelDistance": 120,
+    "travelTime": 30,
+    "owner": "Operator A",
+    "isPublic": true
+  },
+  {
+    "id": "loc-2",
+    "locationId": "1",
+    "locationName": "Proefweg 2",
+    "displayName": "Operator B",
+    "address": "Proefweg 2",
+    "postalCode": "1234AB",
+    "city": "Voorbeeldstad",
+    "coordinates": "52.0,4.0",
+    "operatorName": "Operator B",
+    "subOperatorName": "Operator B",
+    "locationOpenTwentyFourSeven": true,
+    "ac_status": "AVAILABLE",
+    "dc_status": "NOT_AVAILABLE",
+    "hpc_status": "NOT_AVAILABLE",
+    "evses": [
+      {
+        "id": "evse-2a",
+        "evseId": "NLTST3",
+        "visualEvseId": "NL*TST*E3",
+        "evseUid": "3",
+        "evseStatus": "CHARGING",
+        "isChargingProfileCapable": false,
+        "isChargeControlCommandsCapable": false,
+        "connectors": [
+          {
+            "evseConnectorId": "c-evse-2a",
+            "externalConnectorId": "1",
+            "evseConnectorType": "IEC_62196_T2",
+            "evseCommonConnectorType": "TYPE2",
+            "evsePowerType": "AC_3_PHASE",
+            "max_voltage": 230,
+            "max_amperage": 16,
+            "max_electric_power": 11,
+            "hasSubscription": false,
+            "tariffIds": [
+              "1"
+            ]
+          }
+        ],
+        "physicalReference": "TEST-1",
+        "hasSubscription": false,
+        "statusLastUpdated": "2026-12-11T14:25:31Z"
+      },
+      {
+        "id": "evse-2b",
+        "evseId": "NLTST4",
+        "visualEvseId": "NL*TST*E4",
+        "evseUid": "4",
+        "evseStatus": "OUTOFORDER",
+        "isChargingProfileCapable": false,
+        "isChargeControlCommandsCapable": false,
+        "connectors": [
+          {
+            "evseConnectorId": "c-evse-2b",
+            "externalConnectorId": "1",
+            "evseConnectorType": "IEC_62196_T2",
+            "evseCommonConnectorType": "TYPE2",
+            "evsePowerType": "AC_3_PHASE",
+            "max_voltage": 230,
+            "max_amperage": 16,
+            "max_electric_power": 11,
+            "hasSubscription": false,
+            "tariffIds": [
+              "1"
+            ]
+          }
+        ],
+        "physicalReference": "TEST-1",
+        "hasSubscription": false,
+        "statusLastUpdated": "2026-12-11T14:25:31Z"
+      }
+    ],
+    "countryCode": "NL",
+    "partyId": "TST",
+    "hasRemoteSessionEnabled": true,
+    "isSmartChargingCapable": false,
+    "hasSubscription": false,
+    "travelDistance": 450,
+    "travelTime": 30,
+    "owner": "Operator B",
+    "isPublic": true
+  },
+  {
+    "id": "loc-3",
+    "locationId": "1",
+    "locationName": "Snellaadplein 3",
+    "displayName": "Operator C",
+    "address": "Snellaadplein 3",
+    "postalCode": "1234AB",
+    "city": "Voorbeeldstad",
+    "coordinates": "52.0,4.0",
+    "operatorName": "Operator C",
+    "subOperatorName": "Operator C",
+    "locationOpenTwentyFourSeven": true,
+    "ac_status": "AVAILABLE",
+    "dc_status": "NOT_AVAILABLE",
+    "hpc_status": "NOT_AVAILABLE",
+    "evses": [
+      {
+        "id": "evse-3a",
+        "evseId": "NLTST5",
+        "visualEvseId": "NL*TST*E5",
+        "evseUid": "5",
+        "evseStatus": "AVAILABLE",
+        "isChargingProfileCapable": false,
+        "isChargeControlCommandsCapable": false,
+        "connectors": [
+          {
+            "evseConnectorId": "c-evse-3a",
+            "externalConnectorId": "1",
+            "evseConnectorType": "IEC_62196_T2",
+            "evseCommonConnectorType": "CCS",
+            "evsePowerType": "DC",
+            "max_voltage": 230,
+            "max_amperage": 16,
+            "max_electric_power": 150,
+            "hasSubscription": false,
+            "tariffIds": [
+              "1"
+            ]
+          }
+        ],
+        "physicalReference": "TEST-1",
+        "hasSubscription": false,
+        "statusLastUpdated": "2026-12-11T14:25:31Z"
+      }
+    ],
+    "countryCode": "NL",
+    "partyId": "TST",
+    "hasRemoteSessionEnabled": true,
+    "isSmartChargingCapable": false,
+    "hasSubscription": false,
+    "travelDistance": 900,
+    "travelTime": 30,
+    "owner": "Operator C",
+    "isPublic": true
+  }
+]

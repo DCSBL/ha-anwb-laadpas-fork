@@ -74,7 +74,8 @@
       "invalid_auth": "Inloggen is gelukt, maar je laadsessies konden niet worden gelezen.",
       "no_refresh_token": "Het inloggen gaf geen refresh token terug.",
       "reauth_successful": "Je bent opnieuw ingelogd.",
-      "wrong_account": "Je bent ingelogd met een ander account dan het account dat is ingesteld."
+      "wrong_account": "Je bent ingelogd met een ander account dan het account dat is ingesteld.",
+      "reconfigure_successful": "Je bent opnieuw ingelogd."
     }
   },
   "options": {
@@ -89,7 +90,26 @@
         "data_description": {
           "auto_download_invoices": "Sla de factuur en specificatie van elke nieuwe factuur als PDF op in de mediamap (Media > Mijn media > anwb_laadpas)."
         }
+      },
+      "chargers": {
+        "title": "Openbare laadpalen",
+        "description": "Kies het gebied waarin je openbare laadpalen wilt zoeken, meestal rond je huis. In de volgende stap kies je uit de dichtstbijzijnde laadlocaties.",
+        "data": {
+          "charger_area": "Gebied",
+          "availability_interval": "Bijwerken laadpalen"
+        }
+      },
+      "charger_locations": {
+        "title": "Laadpalen volgen",
+        "description": "Dit zijn de {count} dichtstbijzijnde laadlocaties, met hoeveel laadpunten nu vrij zijn. Elke locatie die je kiest krijgt een apparaat met het aantal vrije laadpunten en de status van elk laadpunt.",
+        "data": {
+          "charger_locations": "Laadlocaties"
+        }
       }
+    },
+    "error": {
+      "invalid_auth": "De login voor de laadpalen is verlopen. Log opnieuw in met e-mail en wachtwoord (Opnieuw configureren).",
+      "cannot_connect": "Kan geen verbinding maken met de ANWB Laadpas-dienst."
     }
   },
   "entity": {
@@ -135,6 +155,28 @@
       },
       "invoices": {
         "name": "Facturen"
+      },
+      "available_charge_points": {
+        "name": "Vrije laadpunten"
+      },
+      "charge_point_status": {
+        "name": "Laadpunt {charge_point}",
+        "state": {
+          "available": "Beschikbaar",
+          "charging": "Aan het laden",
+          "blocked": "Geblokkeerd",
+          "reserved": "Gereserveerd",
+          "out_of_order": "Defect",
+          "inoperative": "Buiten gebruik",
+          "planned": "Gepland",
+          "removed": "Verwijderd",
+          "unknown": "Onbekend"
+        }
+      }
+    },
+    "binary_sensor": {
+      "charger_free": {
+        "name": "Laadpaal vrij"
       }
     }
   },

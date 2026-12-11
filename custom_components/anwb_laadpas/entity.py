@@ -71,7 +71,7 @@ def async_get_entry_device(
     return registry.async_get_device(identifiers={identifier})
 
 
-def _via_account(coordinator: AnwbLaadpasCoordinator) -> dict[str, Any]:
+def via_account(coordinator: AnwbLaadpasCoordinator) -> dict[str, Any]:
     """Return the device info field linking a card device to the account."""
     if not _USE_VIA_DEVICE_ID:
         return {"via_device": account_device_identifier(coordinator.config_entry)}
@@ -121,5 +121,5 @@ class AnwbLaadpasEntity(CoordinatorEntity[AnwbLaadpasCoordinator]):
                 manufacturer=MANUFACTURER,
                 model="Laadpas",
                 serial_number=card_number,
-                **_via_account(coordinator),
+                **via_account(coordinator),
             )
